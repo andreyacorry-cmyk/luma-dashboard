@@ -1,5 +1,5 @@
 // Luma offline cache. Bump V when you change files so phones pick up the new version.
-const V = 'luma-v2';
+const V = 'luma-v3';
 const SHELL = [
   './', 'index.html', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',

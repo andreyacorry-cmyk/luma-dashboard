@@ -1,7 +1,7 @@
 // Luma offline cache. Bump V when you change files so phones pick up the new version.
-const V = 'luma-v1';
+const V = 'luma-v2';
 const SHELL = [
-  './', 'index.html', 'manifest.webmanifest',
+  './', 'index.html', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js'
 ];
@@ -18,11 +18,19 @@ self.addEventListener('fetch', e => {
   const r = e.request;
   if (r.method !== 'GET') return;
   const u = new URL(r.url);
-  if (u.hostname.endsWith('supabase.co') || u.hostname.endsWith('supabase.in')) return; // live data, never cached
+  if (/\/(rest|auth|realtime)\/v1\//.test(u.pathname)) return; // live data, never cached
+  if (u.origin === location.origin && u.pathname.endsWith('/config.js')) {
+    e.respondWith(fetch(r).then(res => {
+      if (res.ok) { const c = res.clone(); caches.open(V).then(x => x.put('config.js', c)); }
+      return res;
+    }).catch(() => caches.match('config.js')));
+    return;
+  }
   if (r.mode === 'navigate') {
     // newest page when online, cached page when offline
     e.respondWith(fetch(r).then(res => {
-      const c = res.clone(); caches.open(V).then(x => x.put('index.html', c)); return res;
+      if (res.ok) { const c = res.clone(); caches.open(V).then(x => x.put('index.html', c)); }
+      return res;
     }).catch(() => caches.match('index.html')));
     return;
   }

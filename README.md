@@ -1,25 +1,29 @@
 # Luma
 
-Personal dashboard (goals, work, finance, self development, habits, notes) as an installable web app.
-Data syncs between devices through your own free Supabase project and keeps working offline.
+Dashboard pribadi (goals, work, finance, self development, habits, notes) yang dipasang sebagai app di PC dan iPhone.
+Data tersinkron langsung antar perangkat lewat Supabase, dan app tetap bisa dipakai offline.
 
-## Setup (once)
+Alamat app: https://andreyacorry-cmyk.github.io/luma-dashboard/
 
-1. **Supabase**: create a free project at supabase.com.
-   - SQL Editor → New query → paste `supabase.sql` → Run.
-   - Project Settings → API → copy the **Project URL** and the **anon public** key.
-2. **GitHub Pages**: this repo → Settings → Pages → Source: *Deploy from a branch* → Branch `main`, folder `/ (root)` → Save.
-   After a minute the app is live at `https://<your-username>.github.io/luma-dashboard/`.
-3. **Supabase redirect**: Authentication → URL Configuration → set Site URL to the address above.
-4. Open the app, tap your avatar (or the status pill), paste the URL and key, then create an account.
-   Confirm the email, come back and sign in. Use the same email on every device.
+## Siapkan sekali
 
-## Install on iPhone
+1. Buat project gratis di https://supabase.com.
+2. SQL Editor > New query > tempel isi `supabase.sql` > Run.
+3. Authentication > URL Configuration > isi Site URL dengan alamat app di atas.
+4. Project Settings > API: salin Project URL dan kunci **anon public** (atau **publishable**) ke `config.js`.
+   Jangan pernah memakai kunci `service_role` atau `secret`.
+5. Unggah semua file ke repo ini (branch `main`).
+6. Buka app, ketuk avatar, pilih **Create account**, lalu konfirmasi lewat email.
+7. Setelah akun Anda jadi, matikan pendaftaran baru di Supabase: Authentication > Sign In / Providers > Allow new users to sign up.
 
-Open the app address in Safari → Share → Add to Home Screen. It opens full screen, like an app.
+## Pasang
 
-## Notes
+- **PC (Edge/Chrome)**: buka alamat app, klik ikon *Install app* di kolom alamat.
+- **iPhone (Safari)**: buka alamat app > Share > Add to Home Screen. Buka dari ikon itu, lalu masuk di sana.
+- Masuk dengan email yang sama di kedua perangkat.
 
-- The anon key is meant to be public; row level security keeps each person's data private.
-- Changes made offline wait on the device and sync when you are back online.
-- After editing files, change `V` in `sw.js` so installed copies update.
+## Catatan
+
+- Perubahan saat offline menunggu di perangkat dan terkirim ketika online lagi.
+- Jika item yang sama diubah di dua perangkat sekaligus, versi yang terakhir terkirim yang dipakai.
+- Setelah mengubah file, naikkan `V` di `sw.js` supaya app yang terpasang ikut diperbarui.

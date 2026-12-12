@@ -1,4 +1,4 @@
--- Run this once in Supabase: SQL Editor -> New query -> paste -> Run.
+-- Run this in Supabase: SQL Editor -> New query -> paste -> Run. Safe to run again.
 create table if not exists public.items (
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
   id text not null,
@@ -17,4 +17,7 @@ create policy "own rows" on public.items
 
 -- Live updates between your phone and computer.
 alter table public.items replica identity full;
-alter publication supabase_realtime add table public.items;
+do $$ begin
+  alter publication supabase_realtime add table public.items;
+exception when duplicate_object then null;
+end $$;

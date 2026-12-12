@@ -28,6 +28,7 @@ html,body{margin:0}
 [hidden]{display:none!important}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
 button,input,select{font:inherit;color:inherit}
+@media (pointer:coarse){input,select{font-size:16px!important}}
 .blobs{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
 .blobs i{position:absolute;border-radius:50%;width:60vmax;height:60vmax;animation:drift 26s ease-in-out infinite alternate}
 .blobs i:nth-child(1){background:radial-gradient(circle,var(--b1) 0,transparent 62%);left:-18vmax;top:-20vmax}
@@ -343,6 +344,7 @@ td.r,th.r{text-align:right}
 </div>
 
 <div class="modal" id="acct" hidden><div class="card sheet" id="acctBody"></div></div>
+<script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 
 <script>
@@ -351,15 +353,15 @@ const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-let now=new Date();const TODAY=ymd(now),MONTH=TODAY.slice(0,7);
+let now=new Date(),TODAY=ymd(now),MONTH=TODAY.slice(0,7);
 const pd=s=>new Date(s+'T12:00');
 const dAdd=n=>{const d=new Date(now);d.setDate(d.getDate()+n);return ymd(d)};
 const daysTo=s=>Math.round((pd(s)-pd(TODAY))/864e5);
 const fmtD=s=>pd(s).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
 const rp=n=>'Rp '+Math.round(n).toLocaleString('id-ID');
 const rpS=n=>{const a=Math.abs(n),s=n<0?'−':'';return a>=1e6?s+'Rp '+(a/1e6).toLocaleString('id-ID',{maximumFractionDigits:1})+' jt':a>=1e3?s+'Rp '+Math.round(a/1e3)+'rb':s+rp(a)};
-const mon=new Date(now);mon.setDate(now.getDate()-((now.getDay()+6)%7));
-const WEEK=[...Array(7)].map((_,i)=>{const d=new Date(mon);d.setDate(mon.getDate()+i);return ymd(d)});
+const weekOf=n=>{const mon=new Date(n);mon.setDate(n.getDate()-((n.getDay()+6)%7));return[...Array(7)].map((_,i)=>{const d=new Date(mon);d.setDate(mon.getDate()+i);return ymd(d)})};
+let WEEK=weekOf(now);
 const DAYS=['M','T','W','T','F','S','S'];
 const WEEK_TARGET=300;
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
@@ -406,12 +408,13 @@ const SAMPLE=()=>{const g1='g_brand',g2='g_fund',g3='g_yt',l1='l_atomic',l2='l_p
 let items=SAMPLE().map((o,i)=>({id:o.id||'s'+i,...o})),mode='demo',col=null,first=true,view='dashboard',txFilter='all';
 
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
-let cfg=LS.get('luma.cfg',null),sb=null,user=null,queue=LS.get('luma.queue',[]),flushing=false,syncState='ok',chan=null,acctMsg='',acctBad=false;
+const FIXED=window.LUMA_CONFIG&&window.LUMA_CONFIG.url&&window.LUMA_CONFIG.key?window.LUMA_CONFIG:null;
+let cfg=FIXED||LS.get('luma.cfg',null),sb=null,rev=0,pulling=false,joined=false,leaving=false,user=null,queue=LS.get('luma.queue',[]),flushing=false,syncState='ok',chan=null,acctMsg='',acctBad=false;
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
 const saveLocal=()=>{LS.set('luma.items',items);LS.set('luma.queue',queue)};
 const toRow=it=>{const {id,kind,created,...data}=it;return{user_id:user.id,id,kind,created:created||Date.now(),data}};
 const fromRow=r=>({...(r.data||{}),id:r.id,kind:r.kind,created:r.created});
-function enqueue(op){queue=queue.filter(q=>q.id!==op.id);queue.push(op);saveLocal();flush()}
+function enqueue(op){rev++;queue=queue.filter(q=>q.id!==op.id);queue.push(op);saveLocal();flush()}
 async function add(o){const it={...o,created:o.created||Date.now(),id:o.id||uid()};items.push(it);if(mode==='live')enqueue({op:'up',id:it.id,item:{...it}});render()}
 async function upd(id,p){const it=items.find(i=>i.id===id);if(!it)return;Object.assign(it,p);if(mode==='live')enqueue({op:'up',id,item:{...it}});render()}
 async function del(id){items=items.filter(i=>i.id!==id);if(mode==='live')enqueue({op:'del',id});render()}
@@ -420,27 +423,30 @@ async function flush(){if(flushing||!sb||!user||!navigator.onLine){setStatus();r
   if(r.error){syncState='err';acctMsg='Sync error: '+(r.error.message||r.error);acctBad=true;break}
   queue=queue.filter(x=>x!==q);LS.set('luma.queue',queue)}
  flushing=false;if(!queue.length)syncState='ok';setStatus()}
-async function pull(){if(!sb||!user||!navigator.onLine){setStatus();return}let res;try{res=await sb.from('items').select('id,kind,data,created').limit(5000)}catch(e){res={error:e}}
+async function fetchAll(){const rows=[];for(;;){const r=await sb.from('items').select('id,kind,data,created').order('id').range(rows.length,rows.length+999);if(r.error)return r;rows.push(...r.data);if(r.data.length<1000)return{data:rows}}}
+async function pull(){if(!sb||!user||!navigator.onLine){setStatus();return}if(pulling)return;pulling=true;let res,at,n=0;try{do{at=rev;res=await fetchAll()}while(!res.error&&at!==rev&&++n<4)}catch(e){res={error:e}}pulling=false;if(!user)return;
  if(res.error){syncState='err';acctMsg='Could not load: '+(res.error.message||res.error);acctBad=true;setStatus();return}
  const map=new Map(res.data.map(r=>[r.id,fromRow(r)]));queue.forEach(q=>q.op==='up'?map.set(q.id,q.item):map.delete(q.id));items=[...map.values()];saveLocal();render();if(!queue.length)syncState='ok';setStatus()}
-async function startSync(u){const owner=LS.get('luma.owner',null);if(owner!==u.id){items=[];queue=[];LS.set('luma.owner',u.id);saveLocal()}
+async function startSync(u,token){const owner=LS.get('luma.owner',null);if(owner!==u.id){items=[];queue=[];LS.set('luma.owner',u.id);saveLocal()}
  user=u;mode='live';first=true;render();renderAcct();await flush();await pull();
- if(chan)sb.removeChannel(chan);
- chan=sb.channel('items-'+u.id).on('postgres_changes',{event:'*',schema:'public',table:'items',filter:'user_id=eq.'+u.id},p=>{const id=(p.new&&p.new.id)||(p.old&&p.old.id);if(!id||queue.some(q=>q.id===id))return;if(p.eventType==='DELETE')items=items.filter(i=>i.id!==id);else{const it=fromRow(p.new),k=items.findIndex(i=>i.id===id);k<0?items.push(it):items[k]=it}saveLocal();render()}).subscribe()}
+ if(!user||user.id!==u.id)return;if(chan)sb.removeChannel(chan);joined=false;if(token)sb.realtime.setAuth(token);
+ chan=sb.channel('items-'+u.id).on('postgres_changes',{event:'*',schema:'public',table:'items',filter:'user_id=eq.'+u.id},p=>{const id=(p.new&&p.new.id)||(p.old&&p.old.id);if(!id||queue.some(q=>q.id===id))return;rev++;if(p.eventType==='DELETE')items=items.filter(i=>i.id!==id);else{const it=fromRow(p.new),k=items.findIndex(i=>i.id===id);k<0?items.push(it):items[k]=it}saveLocal();render()}).subscribe(st=>{joined=st==='SUBSCRIBED';if(joined)pull()})}
 function stopSync(){user=null;mode='demo';if(chan&&sb)sb.removeChannel(chan);chan=null;['luma.items','luma.queue','luma.owner'].forEach(LS.del);queue=[];items=SAMPLE().map((o,i)=>({id:o.id||'s'+i,...o}));first=true;render();setStatus();renderAcct()}
 function setupClient(){if(!cfg||!window.supabase)return false;try{sb=window.supabase.createClient(cfg.url,cfg.key,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'luma.auth'}})}catch(e){sb=null;return false}
- sb.auth.onAuthStateChange((ev,ss)=>{setTimeout(()=>{if(ss&&ss.user){if(!user||user.id!==ss.user.id)startSync(ss.user)}else if(user||mode==='live')stopSync();renderAcct()},0)});return true}
+ sb.auth.onAuthStateChange((ev,ss)=>{setTimeout(()=>{if(ss&&ss.user){if(!user||user.id!==ss.user.id)startSync(ss.user,ss.access_token);else sb.realtime.setAuth(ss.access_token)}else if(leaving){leaving=false;stopSync()}else if(ev==='SIGNED_OUT'){user=null;joined=false}setStatus();renderAcct()},0)});return true}
+function isSecret(k){if(k.startsWith('sb_secret_'))return true;try{return JSON.parse(atob(k.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).role==='service_role'}catch(e){return false}}
 function flash(t){$('#status span').textContent=t;setTimeout(setStatus,2500)}
 function setStatus(){const s=$('#status');let st,txt;
  if(mode!=='live'){st='demo';txt=cfg?'Example data · tap to sign in':'Example data · tap to set up sync'}
  else if(!navigator.onLine){st='off';txt=queue.length?'Offline · '+plural(queue.length,'change')+' waiting':'Offline · saved on this device'}
  else if(syncState==='err'){st='err';txt='Sync problem · tap for details'}
+ else if(!user&&sb&&!LS.get('luma.auth',null)){st='err';txt='Signed out · tap to sign in again'}
  else if(queue.length||flushing||!user){st='busy';txt='Syncing…'}
  else{st='ok';txt='Synced'}
  s.dataset.s=st;s.querySelector('span').textContent=txt;document.body.dataset.sync=st}
 function renderAcct(){const b=$('#acctBody');let h='<div class="ph"><div><h2>Account and sync</h2></div><button class="x" data-close aria-label="Close">×</button></div>';
  if(!cfg)h+=`<p>Connect your free Supabase project once. Your data then syncs between your phone and computer.</p><ol><li>In Supabase, open Project Settings → API.</li><li>Copy the Project URL and the anon public key.</li><li>Paste them here.</li></ol><form id="cfgForm"><input name="url" placeholder="https://xxxx.supabase.co" required autocomplete="off"><input name="key" placeholder="anon public key" required autocomplete="off"><div class="btns"><button class="btn">Save and continue</button></div></form>`;
- else if(!user)h+=`<p>Sign in with the same email on every device to sync.</p><form id="loginForm"><input name="email" type="email" placeholder="Email" required autocomplete="email"><input name="password" type="password" placeholder="Password (min 6 characters)" required minlength="6" autocomplete="current-password"><div class="btns"><button class="btn" value="in">Sign in</button><button class="btn ghost" value="up">Create account</button></div></form><div class="btns" style="margin-top:14px"><button class="btn ghost" data-act="reset">Change Supabase project</button></div>`;
+ else if(!user)h+=`<p>Sign in with the same email on every device to sync.</p><form id="loginForm"><input name="email" type="email" placeholder="Email" required autocomplete="email"><input name="password" type="password" placeholder="Password (min 6 characters)" required minlength="6" autocomplete="current-password"><div class="btns"><button class="btn" value="in">Sign in</button><button class="btn ghost" value="up">Create account</button></div></form>${FIXED?'':'<div class="btns" style="margin-top:14px"><button class="btn ghost" data-act="reset">Change Supabase project</button></div>'}`;
  else h+=`<p>Signed in as <b>${esc(user.email||'')}</b>. Changes sync automatically and wait on this device while offline.</p><div class="btns"><button class="btn" data-act="sync">Sync now</button><button class="btn ghost" data-act="out">Sign out</button></div>`;
  h+=`<div class="msg ${acctBad?'bad':''}" id="acctMsg">${esc(acctMsg)}</div>`;b.innerHTML=h}
 function openAcct(){acctMsg=syncState==='err'?acctMsg:'';acctBad=syncState==='err';renderAcct();$('#acct').hidden=false}
@@ -450,13 +456,14 @@ document.addEventListener('click',async e=>{
  if(e.target.id==='acct'||e.target.closest('[data-close]')){$('#acct').hidden=true;return}
  const a=e.target.closest('[data-act]');if(!a)return;const act=a.dataset.act;
  if(act==='reset'){LS.del('luma.cfg');LS.del('luma.auth');location.reload()}
- if(act==='out'){await sb.auth.signOut();msg('Signed out.')}
+ if(act==='out'){await flush();if(queue.length&&!confirm(plural(queue.length,'change')+' not synced yet and will be lost. Sign out anyway?'))return;leaving=true;const r=await sb.auth.signOut({scope:'local'});if(r.error){leaving=false;msg(r.error.message,true);return}msg('Signed out.')}
  if(act==='sync'){syncState='ok';acctMsg='';await flush();await pull();msg(syncState==='err'?acctMsg:'Up to date.',syncState==='err')}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#acct').hidden=true;if(e.key==='Enter'&&e.target.closest&&e.target.closest('.me'))openAcct()});
 document.addEventListener('submit',async e=>{
  if(e.target.id==='cfgForm'){e.preventDefault();const v=Object.fromEntries(new FormData(e.target));const url=v.url.trim().replace(/\/+$/,''),key=v.key.trim();
   if(!/^https:\/\/[^\s]+$/.test(url)||key.length<20){msg('Check the URL (starts with https://) and the key.',true);return}
+  if(isSecret(key)){msg('That is a secret key. Use the anon public (or publishable) key instead.',true);return}
   LS.set('luma.cfg',{url,key});location.reload()}
  if(e.target.id==='loginForm'){e.preventDefault();if(!sb){msg('Could not reach Supabase. Check your connection.',true);return}const f=e.target,v=Object.fromEntries(new FormData(f)),up=e.submitter&&e.submitter.value==='up';msg(up?'Creating account…':'Signing in…');
   const r=up?await sb.auth.signUp({email:v.email,password:v.password,options:{emailRedirectTo:location.href.split('#')[0]}}):await sb.auth.signInWithPassword({email:v.email,password:v.password});
@@ -464,8 +471,12 @@ document.addEventListener('submit',async e=>{
   if(up&&!r.data.session){msg('Check your email and tap the confirmation link, then come back here and sign in.');return}
   msg('Signed in.');setTimeout(()=>$('#acct').hidden=true,700)}
 });
-window.addEventListener('online',async()=>{await flush();await pull()});window.addEventListener('offline',setStatus);
-document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&user){await flush();await pull()}});
+async function catchUp(){if(sb&&!user&&mode==='live')await sb.auth.getSession();await flush();await pull()}
+window.addEventListener('online',()=>{if(cfg&&!window.supabase){location.reload();return}catchUp()});
+// safety net: retry failed sends, and check for changes if the live channel is down
+setInterval(()=>{if(document.visibilityState!=='visible'||!navigator.onLine||mode!=='live')return;if(queue.length||!joined||syncState==='err')catchUp()},15000);
+window.addEventListener('offline',setStatus);
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&mode==='live')catchUp()});
 
 const of=k=>items.filter(i=>i.kind===k).sort((a,b)=>(a.created||0)-(b.created||0));
 const gProg=g=>{const m=g.ms||[];return m.length?Math.round(m.filter(x=>x.d).length/m.length*100):(+g.progress||0)};
@@ -631,7 +642,7 @@ $$('form.f').forEach(f=>f.addEventListener('submit',e=>{
 }));
 $('#seedBtn').addEventListener('click',async e=>{e.target.disabled=true;for(const o of SAMPLE())await add(o)});
 
-function tick(){now=new Date();const t=pad(now.getHours())+':'+pad(now.getMinutes());$$('.clk').forEach(e=>e.textContent=t);$('#sec').textContent=pad(now.getSeconds());const p=Math.round((now.getHours()*60+now.getMinutes())/14.4);$('#dayPct').textContent='Day '+p+'% done';$('#dayBar').style.width=p+'%';
+function tick(){now=new Date();if(ymd(now)!==TODAY){TODAY=ymd(now);MONTH=TODAY.slice(0,7);WEEK=weekOf(now);render()}const t=pad(now.getHours())+':'+pad(now.getMinutes());$$('.clk').forEach(e=>e.textContent=t);$('#sec').textContent=pad(now.getSeconds());const p=Math.round((now.getHours()*60+now.getMinutes())/14.4);$('#dayPct').textContent='Day '+p+'% done';$('#dayBar').style.width=p+'%';
  const h=now.getHours();$('#hello').textContent=(h<12?'Good morning':h<15?'Good afternoon':h<19?'Good evening':'Good night')+', Luma';
  const ds=now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});$('#today').textContent=ds;$('.clkd').textContent=ds}
 tick();setInterval(tick,1000);

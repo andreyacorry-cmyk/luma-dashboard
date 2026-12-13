@@ -1121,7 +1121,25 @@ addEventListener('hashchange',route);
 function renderAll(){renderTop();renderToday();renderProfile();renderPerf();renderSimilar();renderIdeas();renderCalendar();renderProducts();renderFunnel();renderGoals()}
 tick();renderAll();route();setInterval(tick,1000);
 
-if(!(window.claude&&claude.use)){setTimeout(()=>{liveStatus('off','Live view unavailable here','Showing the copy from '+PROFILE.snap+'.');renderProducts()},0)}
+/* outside Claude: read live.json, which a scheduled job refreshes every hour */
+async function fileLive(manual){
+  if(liveBusy)return;liveBusy=true;if(manual)liveStatus(liveOk?'on':'','Refreshing');
+  try{
+    const r=await fetch('live.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);
+    const d=await r.json();if(!d||!d.profile)throw new Error('empty');
+    const at=Date.parse(d.at)||Date.now();
+    LIVE={profile:d.profile,media:Array.isArray(d.media)?d.media:(LIVE.media||[]),at};LS.set('live',LIVE);liveOk=true;
+    applyLive();renderProfile();renderTop();
+    liveStatus('on','Live · updated '+ago(at),'Instagram data updates every hour.');
+  }catch(e){liveStatus(LIVE.at?'warn':'off','Couldn\'t refresh','Showing the last copy.')}
+  finally{liveBusy=false}
+}
+if(!(window.claude&&claude.use)){
+  setTimeout(()=>{renderProducts();fileLive(false)},0);
+  $('liveBtn').onclick=()=>fileLive(true);
+  setInterval(()=>{if(document.visibilityState==='visible')fileLive(false)},300000);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')fileLive(false)});
+}
 if(window.claude&&claude.use){
   claude.use('db').then(d=>{
     if(!d)return;db=d;$('saveNote').textContent='Ticks are saved to your Claude account.';

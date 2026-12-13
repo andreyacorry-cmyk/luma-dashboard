@@ -1,5 +1,5 @@
 // Luma offline cache. Bump V when you change files so phones pick up the new version.
-const V = 'luma-v6';
+const V = 'luma-v7';
 const SHELL = [
   './', 'index.html', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
@@ -19,7 +19,6 @@ self.addEventListener('fetch', e => {
   if (r.method !== 'GET') return;
   const u = new URL(r.url);
   if (/\/(rest|auth|realtime)\/v1\//.test(u.pathname)) return; // live data, never cached
-  if (u.origin === location.origin && u.pathname.includes('/studio/')) return; // Luma Studio is a separate app
   if (u.origin === location.origin && u.pathname.endsWith('/config.js')) {
     e.respondWith(fetch(r).then(res => {
       if (res.ok) { const c = res.clone(); caches.open(V).then(x => x.put('config.js', c)); }
@@ -30,7 +29,9 @@ self.addEventListener('fetch', e => {
   if (r.mode === 'navigate') {
     // newest page when online, cached page when offline
     e.respondWith(fetch(r).then(res => {
-      if (res.ok) { const c = res.clone(); caches.open(V).then(x => x.put('index.html', c)); }
+      // only the app's own page is kept for offline use, never another page under this address
+      const root = new URL('./', self.registration.scope).pathname;
+      if (res.ok && (u.pathname === root || u.pathname === root + 'index.html')) { const c = res.clone(); caches.open(V).then(x => x.put('index.html', c)); }
       return res;
     }).catch(() => caches.match('index.html')));
     return;

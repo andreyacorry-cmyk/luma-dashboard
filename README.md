@@ -34,4 +34,6 @@ Folder `studio/` berisi **Luma's Notes Studio** (app studio Instagram), dipindah
 Alamat: https://andreyacorry-cmyk.github.io/luma-dashboard/studio/
 
 - Centang, catatan, dan pengaturan disimpan di browser perangkat yang dipakai, tidak tersinkron antar perangkat.
-- Live view Instagram dan tombol "Ask Claude to update" hanya jalan di dalam Claude; di sini app menampilkan salinan data terakhir.
+- Data Instagram dibaca dari `studio/live.json`. File ini diperbarui tiap jam oleh GitHub Actions (`.github/workflows/instagram.yml`, gratis untuk repo publik) lewat Composio.
+  Perlu secret `COMPOSIO_API_KEY` di Settings > Secrets and variables > Actions.
+- Tombol "Ask Claude to update" hanya jalan di dalam Claude.

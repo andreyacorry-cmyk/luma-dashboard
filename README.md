@@ -27,3 +27,11 @@ Alamat app: https://andreyacorry-cmyk.github.io/luma-dashboard/
 - Perubahan saat offline menunggu di perangkat dan terkirim ketika online lagi.
 - Jika item yang sama diubah di dua perangkat sekaligus, versi yang terakhir terkirim yang dipakai.
 - Setelah mengubah file, naikkan `V` di `sw.js` supaya app yang terpasang ikut diperbarui.
+## Luma Studio
+
+Folder `studio/` berisi **Luma's Notes Studio** (app studio Instagram), dipindahkan dari Claude artifact.
+
+Alamat: https://andreyacorry-cmyk.github.io/luma-dashboard/studio/
+
+- Centang, catatan, dan pengaturan disimpan di browser perangkat yang dipakai, tidak tersinkron antar perangkat.
+- Live view Instagram dan tombol "Ask Claude to update" hanya jalan di dalam Claude; di sini app menampilkan salinan data terakhir.
